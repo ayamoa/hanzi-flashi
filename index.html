@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b0707" />
+  <meta name="description" content="Mandarin vocabulary flashcards for HSK 1–6: read hanzi, type pinyin and track your progress." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Hanzi" />
+  <meta name="application-name" content="Hanzi" />
+  <title>Hanzi — HSK Mandarin</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23c81e1e'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='36' text-anchor='middle' fill='%23ffffff'%3E%E5%AD%97%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css?v=12" />
+</head>
+<body>
+  <main class="app">
+    <header class="brand">
+      <div class="brand__mark" aria-hidden="true">字</div>
+      <div class="brand__copy">
+        <h1 class="brand__title">Hanzi</h1>
+        <p class="brand__kicker">HSK 1–6 · Pinyin practice</p>
+      </div>
+    </header>
+
+    <div class="modes" id="mode-toggle" role="group" aria-label="Study mode">
+      <button class="mode active" type="button" data-mode="free" aria-pressed="true">Free</button>
+      <button class="mode" type="button" data-mode="progression" aria-pressed="false">Guided</button>
+    </div>
+
+    <nav class="levels" id="level-buttons" aria-label="HSK levels" aria-busy="true"></nav>
+
+    <p class="hint" id="hint" aria-live="polite">Loading levels…</p>
+    <button class="btn btn--ghost" id="retry-btn" type="button" data-retry hidden>Retry</button>
+
+    <section class="setup" id="setup" hidden>
+      <div class="setup__group" id="chapter-group">
+        <label class="setup__label" for="chapter-select">Chapter</label>
+        <select id="chapter-select" class="select"></select>
+      </div>
+      <div class="setup__group" id="count-group">
+        <span class="setup__label" id="count-label">Cards</span>
+        <div class="seg" id="count-options" role="group" aria-labelledby="count-label">
+          <button class="seg__btn" type="button" data-count="10" aria-pressed="false">10</button>
+          <button class="seg__btn" type="button" data-count="20" aria-pressed="false">20</button>
+          <button class="seg__btn" type="button" data-count="50" aria-pressed="false">50</button>
+          <button class="seg__btn active" type="button" data-count="all" aria-pressed="true">All</button>
+        </div>
+      </div>
+      <div class="setup__group">
+        <span class="setup__label" id="order-label">Order</span>
+        <div class="seg" id="order-options" role="group" aria-labelledby="order-label">
+          <button class="seg__btn active" type="button" data-order="shuffle" aria-pressed="true">Shuffle</button>
+          <button class="seg__btn" type="button" data-order="seq" aria-pressed="false">In order</button>
+        </div>
+      </div>
+      <button class="btn btn--primary" id="start-btn" type="button">Start</button>
+    </section>
+
+    <section class="game" id="game" aria-label="Flashcard session" hidden>
+      <div class="progress">
+        <div class="progress__bar" role="progressbar" aria-label="Session progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress__fill" id="progress-fill"></div>
+        </div>
+        <div class="progress__labels">
+          <span id="progress-text"></span>
+          <span id="streak" hidden></span>
+        </div>
+      </div>
+
+      <div class="card" id="card">
+        <span class="card__hanzi" id="hanzi" lang="zh-Hans"></span>
+        <button class="card__listen" id="listen-btn" type="button" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M18.36 5.64a9 9 0 0 1 0 12.72" />
+          </svg>
+          <span>Listen</span>
+        </button>
+        <div class="reveal" id="reveal" hidden>
+          <div class="reveal__pinyin-row">
+            <span class="reveal__status" id="card-feedback" hidden></span>
+            <span class="reveal__pinyin" id="reveal-pinyin" lang="zh-Latn"></span>
+          </div>
+          <div class="reveal__meaning" id="reveal-meaning"></div>
+          <div class="reveal__example" id="reveal-example" hidden>
+            <span lang="zh-Hans" id="reveal-example-zh"></span>
+            <span aria-hidden="true" class="reveal__sep"> · </span>
+            <span lang="en" id="reveal-example-en"></span>
+          </div>
+        </div>
+      </div>
+
+      <form class="answer" id="answer-form" autocomplete="off">
+        <label class="sr-only" for="pinyin-input">Pinyin (tone marks optional; small typos accepted)</label>
+        <input type="text" id="pinyin-input" placeholder="pinyin…" inputmode="text"
+               autocapitalize="off" autocorrect="off" spellcheck="false"
+               enterkeyhint="done" aria-describedby="answer-help" />
+        <button type="button" class="answer__peek" id="peek-btn" aria-label="Show answer — counts as a miss">Show</button>
+        <button type="submit" class="answer__submit" id="submit-btn">OK</button>
+      </form>
+      <p class="answer__hint" id="answer-help">Enter to check · Tones optional · Small typos OK · Show = miss</p>
+    </section>
+  </main>
+
+  <dialog class="overlay" id="end-screen" aria-labelledby="end-title" aria-describedby="end-note">
+    <div class="end">
+      <div class="end__badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      </div>
+      <h2 class="end__title" id="end-title"></h2>
+      <p class="end__note" id="end-note" hidden></p>
+      <div class="end__stats">
+        <div class="stat"><span class="stat__value" id="stat-score"></span><span class="stat__label">Mastered</span></div>
+        <div class="stat"><span class="stat__value" id="stat-acc"></span><span class="stat__label">First try</span></div>
+        <div class="stat"><span class="stat__value" id="stat-time"></span><span class="stat__label">Time</span></div>
+      </div>
+      <div class="end__actions">
+        <button class="btn btn--primary" id="review-btn" type="button" hidden>Review missed words</button>
+        <button class="btn btn--ghost" id="restart-btn" type="button">Restart</button>
+        <button class="btn btn--ghost" id="menu-btn" type="button">Menu</button>
+      </div>
+      <p class="sr-only" id="end-status" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
+
+  <p class="sr-only" id="live-region" role="status" aria-live="polite"></p>
+
+  <script src="app.js?v=12"></script>
+</body>
+</html>
