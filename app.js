@@ -7,6 +7,7 @@ const state = {
   chapters: {},
   mode: "free",
   unlocked: 1,
+  savedMastered: new Set(),
   level: null,
   chapter: "all",
   count: "all",
@@ -201,6 +202,12 @@ function keyOf(item) {
   return item.id != null ? item.id : item.hanzi;
 }
 
+function masteryKeyOf(item) {
+  const level = item.level != null && item.level !== "" ? item.level : state.level;
+  const id = item.id != null ? item.id : item.hanzi;
+  return String(level ?? "") + ":" + String(id);
+}
+
 function pinyinText(item) {
   return Array.isArray(item.pinyin) ? item.pinyin.join(" / ") : String(item.pinyin ?? "");
 }
@@ -312,7 +319,7 @@ async function loadAll() {
   if (token !== loadToken) return;
 
   for (const { level, data } of results) {
-    state.deck[level] = data ? normalizeItems(data) : [];
+    state.deck[level] = data ? normalizeItems(data, level) : [];
     state.chapters[level] = data ? data.chapter_names || {} : {};
   }
 
@@ -333,12 +340,18 @@ async function loadAll() {
   }
 }
 
-function normalizeItems(data) {
+function normalizeItems(data, level) {
   const list = Array.isArray(data) ? data : Array.isArray(data.words) ? data.words : [];
   return list
     .filter((d) => d && d.hanzi)
     .map((d) => ({
       id: d.id != null ? d.id : null,
+      level:
+        level != null
+          ? String(level)
+          : d.hsk_level != null
+          ? String(d.hsk_level)
+          : "",
       hanzi: String(d.hanzi).trim(),
       pinyin: d.pinyin,
       meaning: d.meaning ? String(d.meaning) : "",
@@ -352,26 +365,67 @@ function normalizeItems(data) {
 function loadProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const p = JSON.parse(raw);
-      if (typeof p.unlocked === "number") state.unlocked = p.unlocked;
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== "object") return;
+
+    if (typeof p.unlocked === "number" && Number.isFinite(p.unlocked)) {
+      state.unlocked = Math.max(
+        1,
+        Math.min(LEVELS.length, Math.floor(p.unlocked))
+      );
+    }
+
+    if (Array.isArray(p.mastered)) {
+      state.savedMastered = new Set(p.mastered.map(String));
+    } else if (p.mastered && typeof p.mastered === "object") {
+      state.savedMastered = new Set(
+        Object.keys(p.mastered).filter((key) => p.mastered[key])
+      );
+    }
+
+    if (p.mode === "free" || p.mode === "progression") {
+      state.mode = p.mode;
+    } else if (state.unlocked > 1) {
+      // Older saves only recorded unlocked levels, which came from Guided mode.
+      state.mode = "progression";
     }
   } catch (err) {}
 }
 
 function saveProgress() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ unlocked: state.unlocked }));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        unlocked: state.unlocked,
+        mode: state.mode,
+        mastered: [...state.savedMastered].sort(),
+      })
+    );
   } catch (err) {}
 }
 
 /* ---- level rendering ---- */
 
+function renderModeButtons() {
+  els.modeToggle.querySelectorAll(".mode").forEach((b) => {
+    const active = b.dataset.mode === state.mode;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", String(active));
+  });
+}
+
 function renderLevels() {
   els.levelButtons.innerHTML = "";
   let any = false;
   for (const level of LEVELS) {
-    const count = (state.deck[level] || []).length;
+    const items = state.deck[level] || [];
+    const count = items.length;
+    const mastered = items.reduce(
+      (n, item) => n + (state.savedMastered.has(masteryKeyOf(item)) ? 1 : 0),
+      0
+    );
     if (count) any = true;
     const locked = state.mode === "progression" && Number(level) > state.unlocked;
     const missing = !count;
@@ -386,19 +440,31 @@ function renderLevels() {
     countEl.className = "level__count";
     countEl.textContent = count ? count.toLocaleString("en-US") + " words" : "—";
     btn.replaceChildren(name, countEl);
+    if (mastered > 0) {
+      const masteredEl = document.createElement("span");
+      masteredEl.className = "level__mastered";
+      masteredEl.textContent = mastered.toLocaleString("en-US") + " mastered";
+      btn.append(masteredEl);
+    }
     btn.setAttribute("aria-pressed", state.level === level ? "true" : "false");
     btn.disabled = missing || locked;
     if (missing) {
       btn.title = "Content unavailable";
-      btn.setAttribute("aria-label", "HSK " + level + " — content unavailable");
+      const note = document.createElement("span");
+      note.className = "sr-only";
+      note.textContent = "Content unavailable";
+      btn.append(note);
     } else if (locked) {
       btn.classList.add("level--locked");
       btn.title = "Complete HSK " + (Number(level) - 1) + " to unlock";
-      btn.setAttribute("aria-label", "HSK " + level + " — " + btn.title);
       const lock = document.createElement("span");
       lock.className = "lock";
       lock.setAttribute("aria-hidden", "true");
+      const note = document.createElement("span");
+      note.className = "sr-only";
+      note.textContent = "Complete HSK " + (Number(level) - 1) + " to unlock";
       btn.prepend(lock);
+      btn.append(note);
     } else {
       btn.addEventListener("click", () => selectLevel(level));
     }
@@ -422,11 +488,8 @@ function setMode(mode) {
   state.mode = mode;
   stopSpeech();
   closeEndScreen();
-  els.modeToggle.querySelectorAll(".mode").forEach((b) => {
-    const active = b.dataset.mode === mode;
-    b.classList.toggle("active", active);
-    b.setAttribute("aria-pressed", String(active));
-  });
+  renderModeButtons();
+  saveProgress();
   els.setup.hidden = true;
   els.game.hidden = true;
   els.hint.hidden = false;
@@ -598,6 +661,8 @@ function onCorrect(item, match = { kind: "exact" }) {
   const close = match.kind === "close";
   if (!state.attempts.has(key)) state.firstTry.add(key);
   state.mastered.add(key);
+  state.savedMastered.add(masteryKeyOf(item));
+  saveProgress();
   state.streak++;
   state.bestStreak = Math.max(state.bestStreak, state.streak);
   state.revealed = true;
@@ -828,4 +893,5 @@ if (document.readyState === "complete") {
 if (speechSupported && els.listenBtn) els.listenBtn.hidden = false;
 
 loadProgress();
+renderModeButtons();
 loadAll();

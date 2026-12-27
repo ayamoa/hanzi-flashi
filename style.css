@@ -391,7 +391,18 @@ body::after {
   white-space: nowrap;
 }
 
+.level__mastered {
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--good);
+  white-space: nowrap;
+}
+
 .level.active .level__count { color: rgba(255, 240, 238, 0.76); }
+.level:disabled .level__mastered,
+.level--locked .level__mastered { color: var(--faint); }
 .level:disabled .level__name { color: var(--faint); }
 .level--locked { border-style: dashed; opacity: 0.72; }
 
